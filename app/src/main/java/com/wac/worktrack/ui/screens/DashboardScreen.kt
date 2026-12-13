@@ -285,7 +285,7 @@ private fun ConsistencyCard(habits: List<Habit>, logs: List<HabitLog>, today: Lo
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     for (d in 0..6) {
                         val day = start + week * 7 + d
-                        val due = habits.filter { it.createdDay <= day }
+                        val due = Streaks.dueOn(habits, day)
                         val fraction = if (due.isEmpty()) 0f else due.count { it.id in doneByDay[day].orEmpty() }.toFloat() / due.size
                         val shape = RoundedCornerShape(4.dp)
                         Box(

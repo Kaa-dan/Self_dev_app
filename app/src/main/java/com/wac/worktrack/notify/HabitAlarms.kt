@@ -84,13 +84,21 @@ object HabitAlarms {
 
     // ------------------------------------------------------------ Scheduling
 
-    /** Sets the habit's next daily alarm, or cancels it when the habit has no time. */
+    /**
+     * Sets the habit's next alarm on a day it repeats, or cancels it when the habit has no time
+     * (or no days).
+     */
     fun schedule(context: Context, habit: Habit) {
         val pending = broadcast(context, RING, habit.id)
         val minutes = habit.timeMinutes ?: return alarms(context).cancel(pending)
+        val now = System.currentTimeMillis()
         val today = Day.today()
-        var at = Day.millisAt(today, minutes)
-        if (at <= System.currentTimeMillis()) at = Day.millisAt(today + 1, minutes)
+        // Within the next 8 days there's always the same weekday again, even if today's time has passed.
+        val at = (today..today + 7)
+            .filter { it >= habit.createdDay && Habit.repeatsOn(habit.days, it) }
+            .map { Day.millisAt(it, minutes) }
+            .firstOrNull { it > now }
+            ?: return alarms(context).cancel(pending)
         setExact(context, at, pending)
     }
 
@@ -158,7 +166,8 @@ object HabitAlarms {
         val today = Day.today()
         when (action) {
             RING, SNOOZED_RING -> {
-                if (action == RING) schedule(context, habit) // tomorrow's alarm
+                if (action == RING) schedule(context, habit) // the next day's alarm
+                if (!habit.isDueOn(today)) return
                 val timerRunning = dao.timer(habitId, today)?.runningSince != null
                 if (!dao.isLogged(habitId, today) && !timerRunning) ring(context, habit)
             }

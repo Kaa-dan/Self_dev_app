@@ -85,6 +85,7 @@ import com.wac.worktrack.ui.bounceClick
 import com.wac.worktrack.ui.muted
 import com.wac.worktrack.ui.rememberFlow
 import com.wac.worktrack.ui.tabular
+import java.time.DayOfWeek
 import java.time.format.TextStyle
 import java.util.Locale
 
@@ -103,7 +104,7 @@ fun HabitsScreen(modifier: Modifier) {
 
     val doneByHabit = remember(logs) { logs.groupBy({ it.habitId }, { it.date }).mapValues { it.value.toSet() } }
     val doneByDay = remember(logs) { Streaks.byDay(logs) }
-    val due = habits.filter { it.createdDay <= day }
+    val due = Streaks.dueOn(habits, day)
     val doneCount = due.count { day in doneByHabit[it.id].orEmpty() }
     val streak = Streaks.dayStreak(habits, logs, today)
 
@@ -139,11 +140,14 @@ fun HabitsScreen(modifier: Modifier) {
             if (habitsOrNull != null && habits.isEmpty()) {
                 EmptyState(Icons.Rounded.Eco, "No habits yet", "Add the things you want to do every day, with a time and how long each takes.")
             }
+            if (habits.isNotEmpty() && due.isEmpty()) {
+                EmptyState(Icons.Rounded.Eco, "Nothing due", "No habits are set for ${Day.label(day, today).lowercase()}. Enjoy the day off.")
+            }
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 due.forEach { h ->
                     val done = doneByHabit[h.id].orEmpty()
                     HabitCard(
-                        h, habitColor(habits.indexOf(h)), checked = day in done, streak = Streaks.habitStreak(done, today),
+                        h, habitColor(habits.indexOf(h)), checked = day in done, streak = Streaks.habitStreak(h, done, today),
                         doneDays = done, today = today,
                         // Timers run for today only.
                         timer = if (day == today) timers.firstOrNull { it.habitId == h.id } ?: HabitTimer(h.id, today) else null,
@@ -167,7 +171,7 @@ private fun WeekStrip(habits: List<Habit>, doneByDay: Map<Long, Set<Long>>, toda
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (d in today - 6..today) {
             val on = d == selected
-            val due = habits.filter { it.createdDay <= d }
+            val due = Streaks.dueOn(habits, d)
             val fraction = if (due.isEmpty()) 0f else due.count { it.id in doneByDay[d].orEmpty() }.toFloat() / due.size
             val bg by animateColorAsState(if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainer, label = "day")
             val fg = if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface
@@ -219,6 +223,7 @@ private fun HabitCard(
                 Text(habit.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
                 val bits = listOfNotNull(
+                    habit.days.takeIf { it != Habit.EVERY_DAY }?.let(::daysLabel),
                     habit.timeMinutes?.let(::timeLabel),
                     habit.durationMinutes?.let(::durationLabel),
                     if (streak > 0) "$streak-day streak" else null,
@@ -232,7 +237,11 @@ private fun HabitCard(
                     for (d in today - 6..today) {
                         Box(
                             Modifier.size(width = 16.dp, height = 4.dp).clip(CircleShape).background(
-                                if (d in doneDays) color else MaterialTheme.colorScheme.surfaceVariant,
+                                when {
+                                    d in doneDays -> color
+                                    habit.isDueOn(d) -> MaterialTheme.colorScheme.surfaceVariant
+                                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                                },
                             ),
                         )
                     }
@@ -347,14 +356,15 @@ private fun HabitSheet(existing: Habit?, onDismiss: () -> Unit) {
     var time by remember { mutableStateOf(existing?.timeMinutes) }
     var duration by remember { mutableStateOf(existing?.durationMinutes) }
     var ringAlarm by remember { mutableStateOf(existing?.ringAlarm ?: true) }
+    var days by remember { mutableIntStateOf(existing?.days ?: Habit.EVERY_DAY) }
     var custom by remember { mutableStateOf(existing?.durationMinutes?.takeIf { it !in durations }?.toString() ?: "") }
     var pickTime by remember { mutableStateOf(false) }
     SheetForm(
         if (existing == null) "New habit" else "Edit habit",
-        canSave = name.isNotBlank(), onDismiss = onDismiss,
+        canSave = name.isNotBlank() && days != 0, onDismiss = onDismiss,
         onSave = {
             val habit = (existing ?: Habit(name = "", timeMinutes = null, durationMinutes = null, createdDay = today))
-                .copy(name = name.trim(), emoji = icon, timeMinutes = time, durationMinutes = duration, ringAlarm = ringAlarm)
+                .copy(name = name.trim(), emoji = icon, timeMinutes = time, durationMinutes = duration, ringAlarm = ringAlarm, days = days)
             context.write {
                 val id = habits().save(habit)
                 HabitAlarms.schedule(context, if (existing == null) habit.copy(id = id) else habit)
@@ -370,9 +380,11 @@ private fun HabitSheet(existing: Habit?, onDismiss: () -> Unit) {
         TextInput(name, { name = it }, "Habit name")
         FieldLabel("Icon")
         IconPicker(Glyphs.habit, icon) { icon = it }
+        FieldLabel("Repeat")
+        DaysPicker(days) { days = it }
         FieldLabel("When")
         PickerField(
-            "Time", time?.let { timeLabel(it) } ?: "Any time today", Icons.Rounded.Schedule,
+            "Time", time?.let { timeLabel(it) } ?: "Any time of day", Icons.Rounded.Schedule,
             onClick = { pickTime = true },
             trailing = if (time != null) ({ TextButton(onClick = { time = null }) { Text("Clear") } }) else null,
         )
@@ -401,4 +413,45 @@ private fun HabitSheet(existing: Habit?, onDismiss: () -> Unit) {
         )
     }
     if (pickTime) TimePickerDialog(time, { pickTime = false }) { time = it; pickTime = false }
+}
+
+private val presets = listOf(Habit.EVERY_DAY, Habit.WEEKDAYS, Habit.WEEKENDS)
+
+/** Quick picks (every day / Mon–Fri / weekends) and a toggle for each weekday. */
+@Composable
+private fun DaysPicker(days: Int, onChange: (Int) -> Unit) {
+    ChipPicker(presets, days.takeIf { it in presets }, { daysLabel(it!!) }, { onChange(it!!) })
+    Spacer(Modifier.height(10.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        DayOfWeek.entries.forEach { dow ->
+            val bit = 1 shl (dow.value - 1)
+            val on = days and bit != 0
+            val bg by animateColorAsState(
+                if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, label = "weekday",
+            )
+            Box(
+                Modifier.weight(1f).height(40.dp).clip(CircleShape).background(bg).bounceClick { onChange(days xor bit) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    dow.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(2),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+    }
+    if (days == 0) {
+        Spacer(Modifier.height(6.dp))
+        Text("Pick at least one day.", style = MaterialTheme.typography.bodySmall, color = Bad)
+    }
+}
+
+/** "Every day", "Mon–Fri", "Weekends" or e.g. "Mon, Wed, Fri". */
+fun daysLabel(days: Int): String = when (days) {
+    Habit.EVERY_DAY -> "Every day"
+    Habit.WEEKDAYS -> "Mon–Fri"
+    Habit.WEEKENDS -> "Weekends"
+    else -> DayOfWeek.entries.filter { days and (1 shl (it.value - 1)) != 0 }
+        .joinToString(", ") { it.getDisplayName(TextStyle.SHORT, Locale.getDefault()) }
 }

@@ -132,7 +132,21 @@ data class Habit(
     @ColumnInfo(defaultValue = "✅") val emoji: String = "✅",
     /** At [timeMinutes]: ring like an alarm clock (true) or post a quiet notification. */
     @ColumnInfo(defaultValue = "1") val ringAlarm: Boolean = true,
-)
+    /** Weekdays it repeats on: bit 0 = Monday … bit 6 = Sunday. [EVERY_DAY] by default. */
+    @ColumnInfo(defaultValue = "127") val days: Int = EVERY_DAY,
+) {
+    /** Whether the habit is due on [day] (an epoch day): it existed by then and repeats that weekday. */
+    fun isDueOn(day: Long): Boolean = createdDay <= day && repeatsOn(days, day)
+
+    companion object {
+        const val EVERY_DAY = 0b1111111
+        const val WEEKDAYS = 0b0011111
+        const val WEEKENDS = 0b1100000
+
+        fun repeatsOn(days: Int, day: Long): Boolean =
+            days and (1 shl (java.time.LocalDate.ofEpochDay(day).dayOfWeek.value - 1)) != 0
+    }
+}
 
 /** Time spent on a timed habit on [date]; [runningSince] is set while the timer runs. */
 @Entity(tableName = "habit_timers", primaryKeys = ["habitId", "date"])

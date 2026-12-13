@@ -22,50 +22,59 @@ object Streaks {
     fun nextBadge(streak: Int): StreakBadge? = badges.firstOrNull { streak < it.days }
 
     /**
-     * Days in a row a habit was done, counting back from today. Today not being done yet doesn't
-     * break the streak; it just isn't counted until it is.
+     * Times in a row a habit was done on the days it's due, counting back from today. Days it isn't
+     * due are skipped, and today not being done yet doesn't break the streak.
      */
-    fun habitStreak(doneDays: Set<Long>, today: Long): Int {
-        var day = if (today in doneDays) today else today - 1
+    fun habitStreak(habit: Habit, doneDays: Set<Long>, today: Long): Int {
+        var day = today
         var count = 0
-        while (day in doneDays) {
-            count++
+        while (day >= habit.createdDay) {
+            if (habit.isDueOn(day)) {
+                if (day in doneDays) count++ else if (day != today) break
+            }
             day--
         }
         return count
     }
 
-    /** Whether every habit that existed on [day] was done that day. A day with no habits isn't. */
+    /** Habits due on [day]. */
+    fun dueOn(habits: List<Habit>, day: Long): List<Habit> = habits.filter { it.isDueOn(day) }
+
+    /** Whether every habit due on [day] was done that day. A day with nothing due isn't. */
     fun allDone(habits: List<Habit>, doneByDay: Map<Long, Set<Long>>, day: Long): Boolean {
-        val due = habits.filter { it.createdDay <= day }
+        val due = dueOn(habits, day)
         if (due.isEmpty()) return false
         val done = doneByDay[day].orEmpty()
         return due.all { it.id in done }
     }
 
-    /** Days in a row with every habit done: the dashboard streak. */
+    /**
+     * Days in a row with every due habit done: the dashboard streak. Days with nothing due (a
+     * Sunday when every habit is Monday to Friday) are skipped, and today counts once it's done.
+     */
     fun dayStreak(habits: List<Habit>, logs: List<HabitLog>, today: Long): Int {
+        val first = habits.minOfOrNull { it.createdDay } ?: return 0
         val doneByDay = byDay(logs)
-        var day = if (allDone(habits, doneByDay, today)) today else today - 1
         var count = 0
-        while (allDone(habits, doneByDay, day)) {
-            count++
-            day--
+        for (day in today downTo first) {
+            if (dueOn(habits, day).isEmpty()) continue
+            if (allDone(habits, doneByDay, day)) count++ else if (day != today) break
         }
         return count
     }
 
-    /** Longest run of all-done days ever. */
+    /** Longest run of all-done days ever, skipping days with nothing due. */
     fun bestDayStreak(habits: List<Habit>, logs: List<HabitLog>, today: Long): Int {
         val first = habits.minOfOrNull { it.createdDay } ?: return 0
         val doneByDay = byDay(logs)
         var best = 0
         var run = 0
         for (day in first..today) {
+            if (dueOn(habits, day).isEmpty()) continue
             if (allDone(habits, doneByDay, day)) {
                 run++
                 best = maxOf(best, run)
-            } else {
+            } else if (day != today) {
                 run = 0
             }
         }

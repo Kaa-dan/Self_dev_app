@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         Saving::class, Habit::class, HabitLog::class, HabitTimer::class, Goal::class, Income::class, PendingTxn::class,
         AppBlock::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -67,12 +67,19 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v6: the weekdays each habit repeats on (every day for existing habits). */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE habits ADD COLUMN days INTEGER NOT NULL DEFAULT 127")
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
                 .also { instance = it }
         }
