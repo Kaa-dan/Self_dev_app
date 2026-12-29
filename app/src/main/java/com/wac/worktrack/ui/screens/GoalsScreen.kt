@@ -51,7 +51,6 @@ import com.wac.worktrack.ui.AddFab
 import com.wac.worktrack.ui.LocalToday
 import com.wac.worktrack.ui.PickerField
 import com.wac.worktrack.ui.ProgressRing
-import com.wac.worktrack.ui.ScreenTitle
 import com.wac.worktrack.ui.SectionHeader
 import com.wac.worktrack.ui.SheetForm
 import com.wac.worktrack.ui.Tag
@@ -74,8 +73,6 @@ fun GoalsScreen(modifier: Modifier) {
 
     Box(modifier) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 110.dp)) {
-            ScreenTitle("Goals", subtitle = "Decide it, date it, do it")
-
             AppCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), hero = true) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

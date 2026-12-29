@@ -11,9 +11,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         Settings::class, Bank::class, Expense::class, Loan::class, PersonDebt::class, Payable::class,
         Saving::class, Habit::class, HabitLog::class, HabitTimer::class, Goal::class, Income::class, PendingTxn::class,
-        AppBlock::class,
+        AppBlock::class, Reminder::class, Note::class, Leave::class,
     ],
-    version = 6,
+    version = 8,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -21,6 +21,9 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun habits(): HabitDao
     abstract fun goals(): GoalDao
     abstract fun blocks(): BlockDao
+    abstract fun reminders(): ReminderDao
+    abstract fun notes(): NoteDao
+    abstract fun leaves(): LeaveDao
 
     companion object {
         const val NAME = "worktrack-lite.db"
@@ -74,12 +77,32 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v7: reminders and notes. */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                listOf(
+                    "CREATE TABLE IF NOT EXISTS `reminders` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `note` TEXT NOT NULL, `atMillis` INTEGER NOT NULL, `doneAt` INTEGER)",
+                    "CREATE INDEX IF NOT EXISTS `index_reminders_atMillis` ON `reminders` (`atMillis`)",
+                    "CREATE TABLE IF NOT EXISTS `notes` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `body` TEXT NOT NULL, `date` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+                    "CREATE INDEX IF NOT EXISTS `index_notes_date` ON `notes` (`date`)",
+                ).forEach(db::execSQL)
+            }
+        }
+
+        /** v8: leave (days off). */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `leaves` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `fromDay` INTEGER NOT NULL, `toDay` INTEGER NOT NULL, `note` TEXT NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_leaves_toDay` ON `leaves` (`toDay`)")
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .build()
                 .also { instance = it }
         }

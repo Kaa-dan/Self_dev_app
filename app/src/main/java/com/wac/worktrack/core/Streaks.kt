@@ -23,13 +23,13 @@ object Streaks {
 
     /**
      * Times in a row a habit was done on the days it's due, counting back from today. Days it isn't
-     * due are skipped, and today not being done yet doesn't break the streak.
+     * due and leave days are skipped, and today not being done yet doesn't break the streak.
      */
-    fun habitStreak(habit: Habit, doneDays: Set<Long>, today: Long): Int {
+    fun habitStreak(habit: Habit, doneDays: Set<Long>, today: Long, leave: Set<Long> = emptySet()): Int {
         var day = today
         var count = 0
         while (day >= habit.createdDay) {
-            if (habit.isDueOn(day)) {
+            if (habit.isDueOn(day) && day !in leave) {
                 if (day in doneDays) count++ else if (day != today) break
             }
             day--
@@ -37,12 +37,13 @@ object Streaks {
         return count
     }
 
-    /** Habits due on [day]. */
-    fun dueOn(habits: List<Habit>, day: Long): List<Habit> = habits.filter { it.isDueOn(day) }
+    /** Habits due on [day]: none on a leave day. */
+    fun dueOn(habits: List<Habit>, day: Long, leave: Set<Long> = emptySet()): List<Habit> =
+        if (day in leave) emptyList() else habits.filter { it.isDueOn(day) }
 
     /** Whether every habit due on [day] was done that day. A day with nothing due isn't. */
-    fun allDone(habits: List<Habit>, doneByDay: Map<Long, Set<Long>>, day: Long): Boolean {
-        val due = dueOn(habits, day)
+    fun allDone(habits: List<Habit>, doneByDay: Map<Long, Set<Long>>, day: Long, leave: Set<Long> = emptySet()): Boolean {
+        val due = dueOn(habits, day, leave)
         if (due.isEmpty()) return false
         val done = doneByDay[day].orEmpty()
         return due.all { it.id in done }
@@ -50,28 +51,28 @@ object Streaks {
 
     /**
      * Days in a row with every due habit done: the dashboard streak. Days with nothing due (a
-     * Sunday when every habit is Monday to Friday) are skipped, and today counts once it's done.
+     * Sunday when every habit is Monday to Friday) and leave days are skipped, and today counts once it's done.
      */
-    fun dayStreak(habits: List<Habit>, logs: List<HabitLog>, today: Long): Int {
+    fun dayStreak(habits: List<Habit>, logs: List<HabitLog>, today: Long, leave: Set<Long> = emptySet()): Int {
         val first = habits.minOfOrNull { it.createdDay } ?: return 0
         val doneByDay = byDay(logs)
         var count = 0
         for (day in today downTo first) {
-            if (dueOn(habits, day).isEmpty()) continue
-            if (allDone(habits, doneByDay, day)) count++ else if (day != today) break
+            if (dueOn(habits, day, leave).isEmpty()) continue
+            if (allDone(habits, doneByDay, day, leave)) count++ else if (day != today) break
         }
         return count
     }
 
-    /** Longest run of all-done days ever, skipping days with nothing due. */
-    fun bestDayStreak(habits: List<Habit>, logs: List<HabitLog>, today: Long): Int {
+    /** Longest run of all-done days ever, skipping days with nothing due and leave days. */
+    fun bestDayStreak(habits: List<Habit>, logs: List<HabitLog>, today: Long, leave: Set<Long> = emptySet()): Int {
         val first = habits.minOfOrNull { it.createdDay } ?: return 0
         val doneByDay = byDay(logs)
         var best = 0
         var run = 0
         for (day in first..today) {
-            if (dueOn(habits, day).isEmpty()) continue
-            if (allDone(habits, doneByDay, day)) {
+            if (dueOn(habits, day, leave).isEmpty()) continue
+            if (allDone(habits, doneByDay, day, leave)) {
                 run++
                 best = maxOf(best, run)
             } else if (day != today) {

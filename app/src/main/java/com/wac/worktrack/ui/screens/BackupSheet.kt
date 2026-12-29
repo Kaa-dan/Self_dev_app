@@ -110,7 +110,7 @@ fun BackupSheet(initialFound: Long? = null, onDismiss: () -> Unit) {
                     "Cloud backup isn't set up in this build yet. Everything is saved on this phone only.",
                 )
                 signedIn == null -> {
-                    Note("Sign in with Google to keep a copy of your money, habits and goals in your Firebase account. It backs up right after you sign in, whenever you leave the app, and every day.")
+                    Note("Sign in with Google to keep a copy of your money, habits, goals, reminders and notes in your Firebase account. It backs up right after you sign in, whenever you leave the app, and every day.")
                     PrimaryButton(
                         if (busy == "signin") "Signing in…" else "Sign in with Google",
                         {
@@ -235,7 +235,7 @@ fun SignInScreen(onDone: (conflict: Long?) -> Unit) {
         Text("WorkTrack", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onBackground)
         Spacer(Modifier.height(8.dp))
         Text(
-            "Money, habits and goals, kept in one place. Sign in so your records are backed up to your Google account.",
+            "Money, habits, goals, reminders and notes, kept in one place. Sign in so your records are backed up to your Google account.",
             style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(36.dp))

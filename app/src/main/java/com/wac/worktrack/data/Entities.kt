@@ -193,3 +193,35 @@ data class AppBlock(
 ) {
     val packageList get() = packages.split(',').filter { it.isNotBlank() }
 }
+
+/** Something to remember at [atMillis]: notified a day before and again at that time. */
+@Entity(tableName = "reminders", indices = [Index("atMillis")])
+data class Reminder(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val note: String,
+    val atMillis: Long,
+    /** When it was ticked off; null while still to do. */
+    val doneAt: Long? = null,
+)
+
+/** A note filed under a day ([date], an epoch day). */
+@Entity(tableName = "notes", indices = [Index("date")])
+data class Note(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val body: String,
+    val date: Long,
+    val updatedAt: Long,
+)
+
+/** Days off, [fromDay] to [toDay] inclusive (epoch days): no habit alarms or reminder alerts. */
+@Entity(tableName = "leaves", indices = [Index("toDay")])
+data class Leave(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val fromDay: Long,
+    val toDay: Long,
+    val note: String = "",
+) {
+    val days: LongRange get() = fromDay..toDay
+}

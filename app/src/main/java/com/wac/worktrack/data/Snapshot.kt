@@ -6,6 +6,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import com.wac.worktrack.core.db
 import com.wac.worktrack.notify.HabitAlarms
+import com.wac.worktrack.notify.ReminderAlarms
 import com.wac.worktrack.widget.TaskWidget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -16,6 +17,7 @@ object Snapshot {
     val TABLES = listOf(
         "settings", "banks", "expenses", "incomes", "pending_txns", "loans", "person_debts", "payables",
         "savings", "habits", "habit_timers", "habit_logs", "goals", "app_blocks",
+        "reminders", "notes", "leaves",
     )
 
     /** Bumped when the database version changes; older backups are still accepted. */
@@ -49,6 +51,7 @@ object Snapshot {
         // Raw writes bypass Room's DAOs; tell observers (open screens) to re-query.
         context.db.invalidationTracker.refreshAsync()
         HabitAlarms.rescheduleAll(context)
+        ReminderAlarms.rescheduleAll(context)
         TaskWidget.refresh(context)
         rows
     }

@@ -11,12 +11,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.automirrored.outlined.EventNote
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.MaterialTheme
@@ -36,7 +36,8 @@ import com.wac.worktrack.ui.screens.BackupSheet
 import com.wac.worktrack.ui.screens.SignInScreen
 import com.wac.worktrack.ui.screens.DashboardScreen
 import com.wac.worktrack.ui.screens.FocusScreen
-import com.wac.worktrack.ui.screens.GoalsScreen
+import com.wac.worktrack.ui.screens.PlanScreen
+import com.wac.worktrack.ui.screens.PlanTab
 import com.wac.worktrack.ui.screens.HabitsScreen
 import com.wac.worktrack.ui.screens.MoneyScreen
 import com.wac.worktrack.ui.screens.MoneyTab
@@ -45,7 +46,7 @@ private val tabs = listOf(
     NavItem("Today", Icons.Outlined.Home, Icons.Rounded.Home),
     NavItem("Money", Icons.Outlined.AccountBalanceWallet, Icons.Rounded.AccountBalanceWallet),
     NavItem("Habits", Icons.Outlined.CheckCircle, Icons.Rounded.CheckCircle),
-    NavItem("Goals", Icons.Outlined.Flag, Icons.Rounded.Flag),
+    NavItem("Plan", Icons.AutoMirrored.Outlined.EventNote, Icons.AutoMirrored.Rounded.EventNote),
     NavItem("Focus", Icons.Outlined.Shield, Icons.Rounded.Shield),
 )
 
@@ -65,6 +66,7 @@ fun AppRoot() {
     conflict?.let { BackupSheet(initialFound = it) { conflict = null } }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var moneyTab by rememberSaveable { mutableIntStateOf(0) }
+    var planTab by rememberSaveable { mutableIntStateOf(0) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = { BottomNav(tabs, tab) { tab = it } },
@@ -81,10 +83,11 @@ fun AppRoot() {
                     modifier,
                     openMoney = { moneyTab = it.ordinal; tab = 1 },
                     openHabits = { tab = 2 },
+                    openReminders = { planTab = PlanTab.Reminders.ordinal; tab = 3 },
                 )
                 1 -> MoneyScreen(modifier, MoneyTab.entries[moneyTab]) { moneyTab = it.ordinal }
                 2 -> HabitsScreen(modifier)
-                3 -> GoalsScreen(modifier)
+                3 -> PlanScreen(modifier, PlanTab.entries[planTab]) { planTab = it.ordinal }
                 else -> FocusScreen(modifier)
             }
         }

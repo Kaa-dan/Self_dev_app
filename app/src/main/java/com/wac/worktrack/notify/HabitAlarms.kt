@@ -22,6 +22,7 @@ import com.wac.worktrack.MainActivity
 import com.wac.worktrack.R
 import com.wac.worktrack.WorkTrackApp
 import com.wac.worktrack.core.Day
+import com.wac.worktrack.core.Leaves
 import com.wac.worktrack.core.db
 import com.wac.worktrack.core.durationLabel
 import com.wac.worktrack.core.timeLabel
@@ -168,6 +169,7 @@ object HabitAlarms {
             RING, SNOOZED_RING -> {
                 if (action == RING) schedule(context, habit) // the next day's alarm
                 if (!habit.isDueOn(today)) return
+                if (today in Leaves.daysNow(context)) return // on leave: stay quiet
                 val timerRunning = dao.timer(habitId, today)?.runningSince != null
                 if (!dao.isLogged(habitId, today) && !timerRunning) ring(context, habit)
             }
@@ -365,6 +367,7 @@ class BootReceiver : BroadcastReceiver() {
         (context.applicationContext as WorkTrackApp).scope.launch {
             try {
                 HabitAlarms.rescheduleAll(context)
+                ReminderAlarms.rescheduleAll(context)
             } finally {
                 pending.finish()
             }

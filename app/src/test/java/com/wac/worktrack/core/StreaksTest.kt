@@ -12,9 +12,9 @@ class StreaksTest {
 
     @Test
     fun habitStreakIgnoresUnfinishedToday() {
-        assertEquals(3, Streaks.habitStreak(setOf(today - 1, today - 2, today - 3), today))
-        assertEquals(4, Streaks.habitStreak(setOf(today, today - 1, today - 2, today - 3), today))
-        assertEquals(0, Streaks.habitStreak(setOf(today - 2), today))
+        assertEquals(3, Streaks.habitStreak(habit(1), setOf(today - 1, today - 2, today - 3), today))
+        assertEquals(4, Streaks.habitStreak(habit(1), setOf(today, today - 1, today - 2, today - 3), today))
+        assertEquals(0, Streaks.habitStreak(habit(1), setOf(today - 2), today))
     }
 
     @Test
@@ -35,6 +35,18 @@ class StreaksTest {
         val logs = listOf(HabitLog(1, today - 1), HabitLog(1, today - 2))
         assertEquals(2, Streaks.dayStreak(habits, logs, today))
         assertEquals(2, Streaks.bestDayStreak(habits, logs, today))
+    }
+
+    @Test
+    fun leaveDaysDoNotBreakStreaks() {
+        val habits = listOf(habit(1))
+        val leave = setOf(today - 2)
+        val logs = listOf(HabitLog(1, today - 1), HabitLog(1, today - 3))
+        assertEquals(1, Streaks.dayStreak(habits, logs, today))
+        assertEquals(2, Streaks.dayStreak(habits, logs, today, leave))
+        assertEquals(2, Streaks.bestDayStreak(habits, logs, today, leave))
+        assertEquals(2, Streaks.habitStreak(habit(1), setOf(today - 1, today - 3), today, leave))
+        assertEquals(emptyList<Habit>(), Streaks.dueOn(habits, today - 2, leave))
     }
 
     @Test

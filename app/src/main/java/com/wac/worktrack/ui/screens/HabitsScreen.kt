@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.delay
 import com.wac.worktrack.core.Day
+import com.wac.worktrack.core.Leaves
 import com.wac.worktrack.core.Streaks
 import com.wac.worktrack.core.db
 import com.wac.worktrack.core.durationLabel
@@ -59,6 +60,7 @@ import com.wac.worktrack.core.write
 import com.wac.worktrack.data.Habit
 import com.wac.worktrack.data.HabitLog
 import com.wac.worktrack.data.HabitTimer
+import com.wac.worktrack.data.Leave
 import com.wac.worktrack.notify.HabitAlarms
 import com.wac.worktrack.ui.AddFab
 import com.wac.worktrack.ui.AppCard
@@ -104,9 +106,12 @@ fun HabitsScreen(modifier: Modifier) {
 
     val doneByHabit = remember(logs) { logs.groupBy({ it.habitId }, { it.date }).mapValues { it.value.toSet() } }
     val doneByDay = remember(logs) { Streaks.byDay(logs) }
-    val due = Streaks.dueOn(habits, day)
+    val leaves = rememberFlow<List<Leave>?>(null) { db.leaves().leaves() }
+    val leaveDays = remember(leaves) { Leaves.leaveDays(leaves.orEmpty()) }
+    val onLeave = day in leaveDays
+    val due = Streaks.dueOn(habits, day, leaveDays)
     val doneCount = due.count { day in doneByHabit[it.id].orEmpty() }
-    val streak = Streaks.dayStreak(habits, logs, today)
+    val streak = Streaks.dayStreak(habits, logs, today, leaveDays)
 
     Box(modifier) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 110.dp)) {
@@ -135,19 +140,21 @@ fun HabitsScreen(modifier: Modifier) {
 
             AlarmPermissionBanner(habits)
 
-            WeekStrip(habits, doneByDay, today, day) { day = it }
+            WeekStrip(habits, doneByDay, today, day, leaveDays) { day = it }
 
             if (habitsOrNull != null && habits.isEmpty()) {
                 EmptyState(Icons.Rounded.Eco, "No habits yet", "Add the things you want to do every day, with a time and how long each takes.")
             }
-            if (habits.isNotEmpty() && due.isEmpty()) {
+            if (habits.isNotEmpty() && onLeave) {
+                EmptyState(Icons.Rounded.Eco, "On leave 🌴", "No habits or alarms ${Day.label(day, today).lowercase()}, and your streak is safe. Enjoy your day off.")
+            } else if (habits.isNotEmpty() && due.isEmpty()) {
                 EmptyState(Icons.Rounded.Eco, "Nothing due", "No habits are set for ${Day.label(day, today).lowercase()}. Enjoy the day off.")
             }
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 due.forEach { h ->
                     val done = doneByHabit[h.id].orEmpty()
                     HabitCard(
-                        h, habitColor(habits.indexOf(h)), checked = day in done, streak = Streaks.habitStreak(h, done, today),
+                        h, habitColor(habits.indexOf(h)), checked = day in done, streak = Streaks.habitStreak(h, done, today, leaveDays),
                         doneDays = done, today = today,
                         // Timers run for today only.
                         timer = if (day == today) timers.firstOrNull { it.habitId == h.id } ?: HabitTimer(h.id, today) else null,
@@ -167,11 +174,11 @@ fun HabitsScreen(modifier: Modifier) {
 
 /** Last 7 days; each shows how much of that day was done. Tap to view / tick that day. */
 @Composable
-private fun WeekStrip(habits: List<Habit>, doneByDay: Map<Long, Set<Long>>, today: Long, selected: Long, onSelect: (Long) -> Unit) {
+private fun WeekStrip(habits: List<Habit>, doneByDay: Map<Long, Set<Long>>, today: Long, selected: Long, leave: Set<Long>, onSelect: (Long) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (d in today - 6..today) {
             val on = d == selected
-            val due = Streaks.dueOn(habits, d)
+            val due = Streaks.dueOn(habits, d, leave)
             val fraction = if (due.isEmpty()) 0f else due.count { it.id in doneByDay[d].orEmpty() }.toFloat() / due.size
             val bg by animateColorAsState(if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainer, label = "day")
             val fg = if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface

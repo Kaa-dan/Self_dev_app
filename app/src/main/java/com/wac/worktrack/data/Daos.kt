@@ -251,3 +251,56 @@ interface BlockDao {
     @Delete
     suspend fun delete(block: AppBlock)
 }
+
+@Dao
+interface ReminderDao {
+    @Query("SELECT * FROM reminders ORDER BY doneAt IS NOT NULL, atMillis")
+    fun reminders(): Flow<List<Reminder>>
+
+    /** Not done and due before [until] (overdue ones included), soonest first. */
+    @Query("SELECT * FROM reminders WHERE doneAt IS NULL AND atMillis < :until ORDER BY atMillis")
+    fun upcoming(until: Long): Flow<List<Reminder>>
+
+    @Query("SELECT * FROM reminders WHERE id = :id")
+    suspend fun reminder(id: Long): Reminder?
+
+    @Query("SELECT * FROM reminders WHERE doneAt IS NULL")
+    suspend fun pendingNow(): List<Reminder>
+
+    @Upsert
+    suspend fun save(reminder: Reminder): Long
+
+    @Delete
+    suspend fun delete(reminder: Reminder)
+}
+
+@Dao
+interface NoteDao {
+    @Query("SELECT * FROM notes ORDER BY date DESC, updatedAt DESC")
+    fun notes(): Flow<List<Note>>
+
+    @Upsert
+    suspend fun save(note: Note)
+
+    @Delete
+    suspend fun delete(note: Note)
+}
+
+@Dao
+interface LeaveDao {
+    @Query("SELECT * FROM leaves ORDER BY fromDay")
+    fun leaves(): Flow<List<Leave>>
+
+    /** Leave that hasn't ended before [today]: going on now or coming up. */
+    @Query("SELECT * FROM leaves WHERE toDay >= :today ORDER BY fromDay")
+    fun current(today: Long): Flow<List<Leave>>
+
+    @Query("SELECT * FROM leaves")
+    suspend fun all(): List<Leave>
+
+    @Upsert
+    suspend fun save(leave: Leave): Long
+
+    @Delete
+    suspend fun delete(leave: Leave)
+}

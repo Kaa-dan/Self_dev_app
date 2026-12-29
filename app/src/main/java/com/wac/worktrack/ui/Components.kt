@@ -585,9 +585,9 @@ private fun fieldColors() = OutlinedTextFieldDefaults.colors(
 )
 
 @Composable
-fun TextInput(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier) {
+fun TextInput(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, minLines: Int = 1) {
     OutlinedTextField(
-        value, onChange, label = { Text(label) }, singleLine = true, modifier = modifier.fillMaxWidth(),
+        value, onChange, label = { Text(label) }, singleLine = minLines == 1, minLines = minLines, modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp), colors = fieldColors(),
     )
 }

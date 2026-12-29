@@ -22,6 +22,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -42,11 +44,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wac.worktrack.core.Day
 import com.wac.worktrack.core.Finance
+import com.wac.worktrack.core.Leaves
 import com.wac.worktrack.core.Money
 import com.wac.worktrack.core.Streaks
 import com.wac.worktrack.core.db
 import com.wac.worktrack.data.Goal
 import com.wac.worktrack.data.Habit
+import com.wac.worktrack.data.Leave
+import com.wac.worktrack.data.Reminder
+import com.wac.worktrack.notify.ReminderAlarms
 import com.wac.worktrack.data.HabitLog
 import com.wac.worktrack.data.HabitTimer
 import com.wac.worktrack.data.Settings
@@ -81,6 +87,7 @@ fun DashboardScreen(
     modifier: Modifier,
     openMoney: (MoneyTab) -> Unit,
     openHabits: () -> Unit,
+    openReminders: () -> Unit,
 ) {
     val context = LocalContext.current
     val db = context.db
@@ -99,6 +106,11 @@ fun DashboardScreen(
     val payables = rememberFlow(emptyList()) { db.money().payables() }
     val savings = rememberFlow(emptyList()) { db.money().savings() }
     val timers = rememberFlow(emptyList<HabitTimer>(), today) { db.habits().timers(today) }
+    // Overdue and the coming week's reminders.
+    val weekAhead = Day.startMillis(today + 8)
+    val coming = rememberFlow<List<Reminder>?>(null, weekAhead) { db.reminders().upcoming(weekAhead) }
+    val leaves = rememberFlow<List<Leave>?>(null) { db.leaves().leaves() }
+    val leaveDays = remember(leaves) { Leaves.leaveDays(leaves.orEmpty()) }
 
     val doneToday = logs.filter { it.date == today }.map { it.habitId }.toSet()
     // Timed habits started today and not yet finished, running ones first.
@@ -121,12 +133,16 @@ fun DashboardScreen(
             trailing = { CircleIconButton(backupIcon(context), { showBackup = true }) },
         )
 
+        LeaveCard(leaves, today)
+
         if (ongoing.isNotEmpty()) {
             SectionHeader("In progress", action = "Habits", onAction = openHabits)
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 ongoing.forEach { (h, t) -> OngoingCard(h, t, habitColor(habits.indexOf(h)), openHabits) }
             }
         }
+
+        ComingUpCard(coming, today, openReminders)
 
         BalanceHero(
             balance = banks.sumOf { it.balancePaise },
@@ -138,7 +154,7 @@ fun DashboardScreen(
             openMoney = openMoney,
         )
 
-        ConsistencyCard(habits, logs, today, openHabits)
+        ConsistencyCard(habits, logs, today, leaveDays, openHabits)
 
         SectionHeader("Spending", action = "Details", onAction = { openMoney(MoneyTab.Spend) })
         SpendingCard(
@@ -237,9 +253,9 @@ private fun HeroStat(label: String, paise: Long, modifier: Modifier, onClick: ()
 
 /** Streak, best run and a calendar of the last five weeks, shaded by how much got done. */
 @Composable
-private fun ConsistencyCard(habits: List<Habit>, logs: List<HabitLog>, today: Long, onClick: () -> Unit) {
-    val streak = Streaks.dayStreak(habits, logs, today)
-    val best = Streaks.bestDayStreak(habits, logs, today)
+private fun ConsistencyCard(habits: List<Habit>, logs: List<HabitLog>, today: Long, leave: Set<Long>, onClick: () -> Unit) {
+    val streak = Streaks.dayStreak(habits, logs, today, leave)
+    val best = Streaks.bestDayStreak(habits, logs, today, leave)
     val next = Streaks.nextBadge(streak)
     val doneByDay = Streaks.byDay(logs)
     val primary = MaterialTheme.colorScheme.primary
@@ -285,7 +301,7 @@ private fun ConsistencyCard(habits: List<Habit>, logs: List<HabitLog>, today: Lo
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     for (d in 0..6) {
                         val day = start + week * 7 + d
-                        val due = Streaks.dueOn(habits, day)
+                        val due = Streaks.dueOn(habits, day, leave)
                         val fraction = if (due.isEmpty()) 0f else due.count { it.id in doneByDay[day].orEmpty() }.toFloat() / due.size
                         val shape = RoundedCornerShape(4.dp)
                         Box(
@@ -349,6 +365,36 @@ private fun MiniStat(label: String, paise: Long) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         AnimatedAmount(paise, MaterialTheme.typography.titleSmall)
+    }
+}
+
+/** Reminders not done yet that are overdue or due within the week, soonest first. */
+@Composable
+private fun ComingUpCard(reminders: List<Reminder>?, today: Long, onClick: () -> Unit) {
+    if (reminders == null) return
+    SectionHeader("Coming up", action = "Reminders", onAction = onClick)
+    AppCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp), padding = PaddingValues(4.dp), onClick = onClick) {
+        if (reminders.isEmpty()) {
+            EmptyState(Icons.Rounded.NotificationsNone, "Nothing coming up", "Reminders for the next 7 days show here.")
+        } else {
+            val now = System.currentTimeMillis()
+            reminders.take(4).forEachIndexed { i, r ->
+                if (i > 0) RowDivider()
+                val overdue = r.atMillis < now
+                ListRow(
+                    r.title, sub = ReminderAlarms.label(r.atMillis, today),
+                    subColor = if (overdue) Bad else MaterialTheme.colorScheme.onSurfaceVariant,
+                    leading = { IconBadge(Icons.Rounded.Notifications, if (overdue) Bad else MaterialTheme.colorScheme.primary, 36.dp) },
+                    onClick = onClick,
+                )
+            }
+            if (reminders.size > 4) {
+                Text(
+                    "+${reminders.size - 4} more", Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 
